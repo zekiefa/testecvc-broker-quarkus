@@ -27,3 +27,7 @@ broker:
     freshness-minutes: ${BROKER_FRESHNESS_MINUTES:15}
     # Período máximo de uma cotação, em noites. Fonte única: cotação e busca leem daqui.
     max-nights: ${BROKER_MAX_NIGHTS:30}
+  # Hold/confirm de estoque (ADR-005).
+  holds:
+    # TTL de um hold em minutos; após isso o allotment é liberado.
+    ttl-minutes: ${BROKER_HOLD_TTL_MINUTES:30}
