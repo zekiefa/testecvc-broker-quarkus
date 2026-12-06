@@ -37,7 +37,7 @@ public class Hold extends PanacheEntityBase {
     public UUID holdId;
 
     @Column(nullable = false)
-    public long apiClientId;
+    public UUID apiClientId;
 
     @Column(nullable = false)
     public long roomTypeId;
@@ -60,7 +60,7 @@ public class Hold extends PanacheEntityBase {
     @Column(nullable = false)
     public Status status;
 
-    public static Hold create(final UUID holdId, final long apiClientId,
+    public static Hold create(final UUID holdId, final UUID apiClientId,
                     final long roomTypeId, final long ratePlanId,
                     final java.time.LocalDate stayDate, final int allotment,
                     final Instant expiresAt) {

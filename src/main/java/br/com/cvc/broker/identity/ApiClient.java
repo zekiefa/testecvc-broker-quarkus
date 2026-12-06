@@ -19,8 +19,8 @@ import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 public class ApiClient extends PanacheEntityBase {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    public Long id;
+    @GeneratedValue(strategy = GenerationType.UUID)
+    public java.util.UUID id;
 
     public String name;
 

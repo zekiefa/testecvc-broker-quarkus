@@ -2,7 +2,7 @@
 
 CREATE TABLE api_client
 (
-    id                 BIGSERIAL PRIMARY KEY,
+    id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name               TEXT      NOT NULL,
     -- SHA-256 da chave em hexadecimal: a chave em claro nunca e gravada nem devolvida
     key_hash           TEXT      NOT NULL CHECK (char_length(key_hash) = 64),
