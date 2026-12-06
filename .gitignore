@@ -9,3 +9,7 @@ target/
 .DS_Store
 *.db
 .env
+
+# cache local de build (não versionar)
+.m2repo/
+.tools/

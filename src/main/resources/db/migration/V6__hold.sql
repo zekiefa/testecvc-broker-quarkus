@@ -1,6 +1,8 @@
 -- M5.2 — hold/confirm de estoque (ADR-005)
 -- Um hold bloqueia allotment por noite por um TTL; confirm converte em reserva firme.
 -- Expiracao e confirmacao sao mutuamente exclusivas: uma noite so tem um hold ativo por vez.
+-- btree_gist habilita operadores = (bigint/date) no indice GiST do EXCLUDE abaixo.
+CREATE EXTENSION IF NOT EXISTS btree_gist;
 
 CREATE TABLE hold
 (
