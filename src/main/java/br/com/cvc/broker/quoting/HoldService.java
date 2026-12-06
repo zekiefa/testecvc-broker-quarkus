@@ -39,7 +39,7 @@ public class HoldService {
      *
      * @throws BrokerException se houver estoque insuficiente em qualquer noite
      */
-    public HoldHoldResult createHold(final long apiClientId, final long roomTypeId,
+    public HoldHoldResult createHold(final UUID apiClientId, final long roomTypeId,
                     final long ratePlanId, final LocalDate checkIn, final LocalDate checkOut,
                     final int allotmentPerNight) {
         final var nights = nights(checkIn, checkOut);

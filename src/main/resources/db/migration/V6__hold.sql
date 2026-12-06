@@ -8,7 +8,7 @@ CREATE TABLE hold
 (
     id          UUID PRIMARY KEY,
     hold_id     UUID      NOT NULL,   -- agrupa as noites de um mesmo hold
-    api_client_id BIGINT  NOT NULL REFERENCES api_client (id),
+    api_client_id UUID    NOT NULL REFERENCES api_client (id),
     room_type_id BIGINT   NOT NULL REFERENCES room_type (id),
     rate_plan_id BIGINT   NOT NULL REFERENCES rate_plan (id),
     stay_date   DATE      NOT NULL,

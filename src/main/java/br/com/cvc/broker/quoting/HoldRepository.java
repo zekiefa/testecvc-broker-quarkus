@@ -10,7 +10,7 @@ import io.quarkus.hibernate.orm.panache.PanacheRepository;
 @ApplicationScoped
 public class HoldRepository implements PanacheRepository<Hold> {
 
-    public List<Hold> findActiveByClient(final long apiClientId) {
+    public List<Hold> findActiveByClient(final UUID apiClientId) {
         return find("apiClientId = ?1 and status = ?2", apiClientId, Hold.Status.ACTIVE)
                         .list();
     }
