@@ -1,0 +1,105 @@
+package br.com.cvc.broker.quoting;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+import br.com.cvc.broker.api.dto.AvailabilityResponse;
+import br.com.cvc.broker.catalogue.AvailabilityRepository;
+import br.com.cvc.broker.exceptions.BrokerException;
+import jakarta.enterprise.context.ApplicationScoped;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
+
+/**
+ * Hold e confirm de estoque (ADR-005).
+ *
+ * <p>Um hold bloqueia allotment por noite por um TTL; confirm converte em reserva
+ * firme. Apenas um hold ativo por noite/quarto (constraint de exclusao no banco).</p>
+ */
+@ApplicationScoped
+public class HoldService {
+
+    private final HoldRepository holds;
+    private final AvailabilityRepository availability;
+    private final int holdTtlMinutes;
+
+    public HoldService(final HoldRepository holds,
+                    final AvailabilityRepository availability,
+                    @ConfigProperty(name = "broker.holds.ttl-minutes", defaultValue = "30") final int holdTtlMinutes) {
+        this.holds = holds;
+        this.availability = availability;
+        this.holdTtlMinutes = holdTtlMinutes;
+    }
+
+    /**
+     * Cria um hold para o período solicitado.
+     *
+     * @throws BrokerException se houver estoque insuficiente em qualquer noite
+     */
+    public HoldHoldResult createHold(final long apiClientId, final long roomTypeId,
+                    final long ratePlanId, final LocalDate checkIn, final LocalDate checkOut,
+                    final int allotmentPerNight) {
+        final var nights = nights(checkIn, checkOut);
+
+        // Verifica estoque disponível em todas as noites antes de criar qualquer hold.
+        for (final var date : nights) {
+            final var published = this.availability.find(roomTypeId, date, date.plusDays(1));
+            final var allotment = published.isEmpty() ? 0 : published.get(0).allotment;
+            final var reserved = this.holds.countActiveByNight(roomTypeId, date);
+            if (allotment - reserved < allotmentPerNight) {
+                throw new BrokerException("insufficient-allotment", 409,
+                            "Noite " + date + " tem allotment insuficiente (disponivel " + (allotment - reserved) + ")");
+            }
+        }
+
+        final var expiresAt = Instant.now().plus(Duration.ofMinutes(this.holdTtlMinutes));
+        final var holdId = java.util.UUID.randomUUID();
+
+        final var created = nights.stream()
+                        .map(date -> Hold.create(holdId, apiClientId, roomTypeId, ratePlanId, date,
+                                        allotmentPerNight, expiresAt))
+                        .collect(Collectors.toList());
+
+        created.forEach(this.holds::persist);
+
+        return new HoldHoldResult(holdId, expiresAt, created.size());
+    }
+
+    /**
+     * Confirma um hold ativo, convertendo-o em reserva firme.
+     *
+     * @throws BrokerException se o hold nao existir, ja estiver confirmado ou expirado
+     */
+    public void confirmHold(final UUID holdId) {
+        final var hold = this.holds.findActiveByHoldId(holdId);
+        if (hold == null) {
+            throw new BrokerException("hold-not-found", 404, "Hold nao encontrado ou nao esta ativo");
+        }
+        if (hold.expiresAt.isBefore(Instant.now())) {
+            hold.status = Hold.Status.EXPIRED;
+            throw new BrokerException("hold-expired", 410, "Hold expirou");
+        }
+        hold.status = Hold.Status.CONFIRMED;
+        hold.confirmedAt = Instant.now();
+    }
+
+    /** Marca holds vencidos como expirados (libera o estoque). */
+    public void expireHolds() {
+        final var expired = this.holds.findExpired();
+        expired.forEach(hold -> hold.status = Hold.Status.EXPIRED);
+    }
+
+    /** Noites do período [checkIn, checkOut). */
+    private static List<LocalDate> nights(final LocalDate checkIn, final LocalDate checkOut) {
+        final long count = java.time.temporal.ChronoUnit.DAYS.between(checkIn, checkOut);
+        return java.util.stream.IntStream.range(0, (int) count)
+                        .mapToObj(i -> checkIn.plusDays(i))
+                        .collect(Collectors.toList());
+    }
+
+    public record HoldHoldResult(UUID holdId, Instant expiresAt, int nightsCount) {
+    }
+}
