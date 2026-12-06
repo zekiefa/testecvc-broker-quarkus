@@ -1,0 +1,508 @@
+openapi: 3.1.0
+
+info:
+  title: Broker de Hotéis — API v2 (Bedbank B2B)
+  version: 2.0.0
+  summary: Contrato para agências de viagem (bedbank) — cotação, hold/confirm de estoque, reservas e faturamento.
+  description: |
+    API **B2B** para agências de viagem consumirem catálogo, tarifas e disponibilidade,
+    bloquearem estoque via hold/confirm, criarem reservas e receberem faturamento mensal.
+
+    ## Regras que o contrato garante
+
+    1. **Autenticação por API key** — todo endpoint exige `X-Api-Key`; o escopo (`read` ou
+       `read,admin`) vem do cadastro da agência, nunca do header.
+    2. **Frescor explícito** — toda resposta com tarifa devolve `updatedAt` e `staleAfter`.
+    3. **Origem declarada** — `dataSource` diz se o dado foi semeado (`SEED`) ou publicado
+       por push (`PUSH`).
+    4. **Tarifa é líquida (net)** — o broker publica o preço do hotel. Comissão do comprador
+       não faz parte deste número; é cobrada separadamente na fatura mensal.
+    5. **Noite faltando é erro** — cotar um período com qualquer noite sem tarifa devolve
+       `409 incomplete-rate-period`.
+    6. **Hold expira sozinho** — um hold não confirmado antes do TTL libera o estoque
+       automaticamente.
+
+    ## Escopo v2
+    Cotação, busca, hold/confirm, reservas e faturamento para agências.
+
+servers:
+  - url: http://localhost:8081
+    description: Desenvolvimento local
+  - url: https://broker.testecvc.example
+    description: Produção (fictício)
+
+tags:
+  - name: Buyer
+    description: Consumo pela agência (escopo `read`)
+  - name: Admin
+    description: Publicação de catálogo, tarifas e disponibilidade (escopo `admin`)
+
+security:
+  - ApiKeyAuth: []
+
+paths:
+  /v2/search:
+    get:
+      tags: [Buyer]
+      operationId: v2ListHotels
+      summary: Busca hotéis por cidade com preço do período (agência)
+      parameters:
+        - $ref: '#/components/parameters/CityCode'
+        - $ref: '#/components/parameters/CheckIn'
+        - $ref: '#/components/parameters/CheckOut'
+        - $ref: '#/components/parameters/Adults'
+        - $ref: '#/components/parameters/Children'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Uma oferta por hotel (plano mais barato do período), com tarifa líquida
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2SearchResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /v2/quotes:
+    post:
+      tags: [Buyer]
+      operationId: v2Quote
+      summary: Cota uma estadia (tarifa líquida por noite)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/V2QuoteRequest' }
+      responses:
+        '200':
+          description: Total líquido e detalhamento por noite
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/V2QuoteResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /v2/holds:
+    post:
+      tags: [Buyer]
+      operationId: v2CreateHold
+      summary: Bloqueia allotment por noite por um TTL (hold)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/V2HoldRequest' }
+      responses:
+        '201':
+          description: Hold criado com holdId e expiração
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/V2HoldResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /v2/holds/{holdId}/confirm:
+    post:
+      tags: [Buyer]
+      operationId: v2ConfirmHold
+      summary: Converte um hold ativo em reserva firme
+      parameters:
+        - $ref: '#/components/parameters/HoldId'
+      responses:
+        '200':
+          description: Hold confirmado
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/V2HoldConfirmResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /v2/bookings:
+    get:
+      tags: [Buyer]
+      operationId: v2ListBookings
+      summary: Lista reservas da agência autenticada
+      parameters:
+        - $ref: '#/components/parameters/CheckIn'
+        - $ref: '#/components/parameters/CheckOut'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Página de reservas da agência
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, page]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/V2Booking' }
+                  page: { $ref: '#/components/schemas/Page' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /v2/invoices:
+    get:
+      tags: [Buyer]
+      operationId: v2ListInvoices
+      summary: Lista faturas da agência autenticada
+      parameters:
+        - name: month
+          in: query
+          required: false
+          description: Mês da fatura no formato YYYY-MM. Sem filtro, lista todas.
+          schema: { type: string, pattern: '^[0-9]{4}-[0-9]{2}$' }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Página de faturas da agência
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, page]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/V2Invoice' }
+                  page: { $ref: '#/components/schemas/Page' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-Api-Key
+      description: |
+        Chave por agência (*tenant*). O banco guarda apenas o **SHA-256** da chave; o escopo
+        (`read` ou `read,admin`) vem do cadastro, nunca do header. Ausente ou inválida →
+        `401 unauthorized` (sem revelar se a chave existe).
+
+  parameters:
+    HotelId:
+      name: hotelId
+      in: path
+      required: true
+      schema: { type: integer, format: int64, minimum: 1 }
+    RoomTypeId:
+      name: roomTypeId
+      in: path
+      required: true
+      schema: { type: integer, format: int64, minimum: 1 }
+    RatePlanId:
+      name: ratePlanId
+      in: path
+      required: true
+      schema: { type: integer, format: int64, minimum: 1 }
+    HoldId:
+      name: holdId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+      description: Identificador do hold retornado na criação.
+    CityCode:
+      name: cityCode
+      in: query
+      required: false
+      description: Slug da cidade (por exemplo, `serra-negra`). Sem filtro, lista todas.
+      schema: { type: string, maxLength: 64 }
+    CheckIn:
+      name: checkIn
+      in: query
+      required: true
+      schema: { type: string, format: date }
+      example: '2027-04-10'
+    CheckOut:
+      name: checkOut
+      in: query
+      required: true
+      description: Exclusivo. Precisa ser posterior a `checkIn`.
+      schema: { type: string, format: date }
+      example: '2027-04-13'
+    Adults:
+      name: adults
+      in: query
+      required: true
+      schema: { type: integer, minimum: 1 }
+    Children:
+      name: children
+      in: query
+      required: true
+      schema: { type: integer, minimum: 0, maximum: 10 }
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    Offset:
+      name: offset
+      in: query
+      required: false
+      schema: { type: integer, minimum: 0, default: 0 }
+
+  headers:
+    RequestId:
+      description: Id de correlação da requisição (eco do `X-Request-Id` enviado ou gerado).
+      schema: { type: string }
+    RateLimitRemaining:
+      description: Requisições restantes na janela atual.
+      schema: { type: integer }
+    RetryAfter:
+      description: Segundos até a próxima tentativa.
+      schema: { type: integer }
+
+  responses:
+    BadRequest:
+      description: |
+        Entrada inválida. `type` distingue `validation-failed` (campo ausente/fora de faixa)
+        de `invalid-period` (`checkOut` não posterior a `checkIn`).
+      headers:
+        X-Request-Id: { $ref: '#/components/headers/RequestId' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unauthorized:
+      description: '`type: unauthorized` — chave ausente, inválida ou desabilitada.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Forbidden:
+      description: '`type: insufficient-scope` — a chave não tem o escopo exigido.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: '`type`: `hotel-not-found`, `room-not-found`, `rate-plan-not-found` ou `hold-not-found`.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Conflict:
+      description: |
+        `type: incomplete-rate-period` — alguma noite do período não tem tarifa publicada;
+        ou `insufficient-allotment` — estoque insuficiente para o hold solicitado.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Gone:
+      description: '`type: hold-expired` — o hold expirou ou já foi confirmado.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    TooManyRequests:
+      description: '`type: rate-limited` — excedeu o limite da chave.'
+      headers:
+        X-Request-Id: { $ref: '#/components/headers/RequestId' }
+        RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+        Retry-After: { $ref: '#/components/headers/RetryAfter' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  schemas:
+    Problem:
+      type: object
+      description: RFC 7807 — mesmo formato do serviço de reservas.
+      required: [type, title, status]
+      properties:
+        type: { type: string, format: uri, description: URI estável que identifica a classe do problema. }
+        title: { type: string, description: Motivo HTTP, para humano. }
+        status: { type: integer, minimum: 100, maximum: 599 }
+        detail: { type: string, description: Explicação desta ocorrência. }
+        instance: { type: string, format: uri-reference, description: Caminho da requisição. }
+        traceId: { type: string, description: Mesmo id do header X-Request-Id; permite achar a linha de log. }
+
+    DataSource:
+      type: string
+      description: |
+        `SEED` = catálogo semeado (dado sintético, declarado);
+        `PUSH` = publicado por endpoint de admin.
+      enum: [SEED, PUSH]
+
+    Page:
+      type: object
+      required: [limit, offset, total]
+      properties:
+        limit: { type: integer }
+        offset: { type: integer }
+        total: { type: integer, description: Total de itens que casam com o filtro. }
+
+    V2SearchResponse:
+      type: object
+      required: [cityCode, checkIn, checkOut, adults, children, items]
+      properties:
+        cityCode: { type: string }
+        checkIn: { type: string, format: date }
+        checkOut: { type: string, format: date }
+        adults: { type: integer }
+        children: { type: integer }
+        items:
+          type: array
+          description: Um item por hotel (o plano mais barato do período), ordenado por preço.
+          items: { $ref: '#/components/schemas/V2SearchHit' }
+
+    V2SearchHit:
+      type: object
+      required: [hotelId, hotelName, roomTypeId, ratePlanId, totalAmount, currency, updatedAt, staleAfter, dataSource]
+      properties:
+        hotelId: { type: integer, format: int64 }
+        hotelName: { type: string }
+        cityCode: { type: string }
+        cityName: { type: string }
+        roomTypeId: { type: integer, format: int64 }
+        roomTypeName: { type: string }
+        ratePlanId: { type: integer, format: int64 }
+        ratePlanName: { type: string }
+        board: { type: string, enum: [RO, BB, HB, FB] }
+        cancellationPolicy: { type: string, enum: [FLEXIBLE, NON_REFUNDABLE] }
+        totalAmount:
+          type: number
+          description: Soma das noites × pax, **líquida** (sem markup do comprador).
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        updatedAt: { type: string, format: date-time }
+        staleAfter: { type: string, format: date-time }
+        dataSource: { $ref: '#/components/schemas/DataSource' }
+        nights:
+          type: array
+          description: Tarifa líquida **por noite** do plano vencedor.
+          items: { $ref: '#/components/schemas/NightRate' }
+
+    V2QuoteRequest:
+      type: object
+      required: [hotelId, roomTypeId, ratePlanId, checkIn, checkOut, adults, children]
+      properties:
+        hotelId: { type: integer, format: int64, minimum: 1 }
+        roomTypeId: { type: integer, format: int64, minimum: 1 }
+        ratePlanId: { type: integer, format: int64, minimum: 1 }
+        checkIn: { type: string, format: date }
+        checkOut: { type: string, format: date, description: Exclusivo; precisa ser posterior a `checkIn`. }
+        adults: { type: integer, minimum: 1 }
+        children: { type: integer, minimum: 0, maximum: 10 }
+
+    NightRate:
+      type: object
+      required: [date, adult, child]
+      properties:
+        date: { type: string, format: date }
+        adult: { type: number, description: Tarifa líquida por adulto nesta noite. }
+        child: { type: number, description: Tarifa líquida por criança nesta noite. }
+
+    V2QuoteResponse:
+      type: object
+      required: [hotelId, roomTypeId, ratePlanId, checkIn, checkOut, adults, children, currency, totalAmount, nights, updatedAt, staleAfter, dataSource]
+      properties:
+        hotelId: { type: integer, format: int64 }
+        roomTypeId: { type: integer, format: int64 }
+        ratePlanId: { type: integer, format: int64 }
+        checkIn: { type: string, format: date }
+        checkOut: { type: string, format: date }
+        adults: { type: integer }
+        children: { type: integer }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        totalAmount:
+          type: number
+          description: Soma das diárias do período — **valor líquido do hotel**. Comissão não faz parte.
+        nights:
+          type: array
+          items: { $ref: '#/components/schemas/NightRate' }
+        updatedAt: { type: string, format: date-time }
+        staleAfter: { type: string, format: date-time }
+        dataSource: { $ref: '#/components/schemas/DataSource' }
+
+    V2HoldRequest:
+      type: object
+      required: [roomTypeId, ratePlanId, checkIn, checkOut, allotmentPerNight]
+      properties:
+        roomTypeId: { type: integer, format: int64, minimum: 1 }
+        ratePlanId: { type: integer, format: int64, minimum: 1 }
+        checkIn: { type: string, format: date }
+        checkOut: { type: string, format: date, description: Exclusivo; precisa ser posterior a `checkIn`. }
+        allotmentPerNight:
+          type: integer
+          minimum: 1
+          description: Quantidade de allotment a bloquear por noite.
+
+    V2HoldResponse:
+      type: object
+      required: [holdId, expiresAt, nightsCount]
+      properties:
+        holdId: { type: string, format: uuid, description: Identificador do hold. Usar para confirmar. }
+        expiresAt: { type: string, format: date-time, description: Instante em que o hold expira e libera o estoque. }
+        nightsCount: { type: integer, minimum: 1, description: Número de noites cobertas pelo hold. }
+
+    V2HoldConfirmResponse:
+      type: object
+      required: [holdId, status]
+      properties:
+        holdId: { type: string, format: uuid }
+        status: { type: string, enum: [CONFIRMED] }
+
+    V2Booking:
+      type: object
+      required: [id, hotelId, roomId, checkIn, checkOut, adults, children, status, currency, totalAmount, commissionAmount, commissionCurrency, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        hotelId: { type: integer, format: int64 }
+        roomId: { type: integer, format: int64 }
+        checkIn: { type: string, format: date }
+        checkOut: { type: string, format: date }
+        adults: { type: integer }
+        children: { type: integer }
+        status: { type: string, enum: [CONFIRMED, CHECKED_IN, CHECKED_OUT, CANCELLED, NO_SHOW] }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        totalAmount:
+          type: number
+          description: Valor total pago pelo hóspede (tarifa líquida, sem markup).
+        commissionAmount:
+          type: number
+          description: Comissão devida pelo hotel/agência sobre o total líquido.
+        commissionCurrency: { type: string, pattern: '^[A-Z]{3}$' }
+        createdAt: { type: string, format: date-time }
+
+    V2Invoice:
+      type: object
+      required: [id, month, amountCents, currency, status, dueDate, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        month: { type: string, pattern: '^[0-9]{4}-[0-9]{2}$', description: Mês de referência da fatura (YYYY-MM). }
+        amountCents:
+          type: integer
+          description: Valor total da comissão em centavos.
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        status: { type: string, enum: [em_aberto, paga, vencida, cancelada] }
+        dueDate: { type: string, format: date, description: Data de vencimento da fatura. }
+        createdAt: { type: string, format: date-time }
