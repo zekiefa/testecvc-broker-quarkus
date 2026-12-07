@@ -30,6 +30,14 @@ class HoldQueryTest {
     @Inject
     ApiKeyRegistry registry;
 
+    @Inject
+    br.com.cvc.broker.quoting.HoldRepository holds;
+
+    @org.junit.jupiter.api.BeforeEach
+    void clean() {
+        io.quarkus.narayana.jta.QuarkusTransaction.requiringNew().run(holds::deleteAll);
+    }
+
     private java.util.UUID clientId(final String key) {
         return registry.findClient(key).orElseThrow().id();
     }
@@ -88,5 +96,31 @@ class HoldQueryTest {
                         .when().get("/v2/holds")
                         .then().statusCode(200)
                         .body("size()", is(0));
+    }
+
+    @Test
+    void shouldLetAdminQueryAnotherClient() {
+        final var readerId = clientId(READ_KEY);
+        createHold(readerId, 3L);
+
+        given().header("X-Api-Key", "admin-key-dev")
+                        .queryParam("apiClientId", readerId.toString())
+                        .queryParam("checkIn", CHECK_IN.toString())
+                        .queryParam("checkOut", CHECK_OUT.toString())
+                        .when().get("/v2/holds")
+                        .then().statusCode(200)
+                        .body("size()", is(3));
+    }
+
+    @Test
+    void shouldForbidReadClientFromQueryingAnotherClient() {
+        final var adminId = clientId("admin-key-dev");
+
+        given().header("X-Api-Key", READ_KEY)
+                        .queryParam("apiClientId", adminId.toString())
+                        .queryParam("checkIn", CHECK_IN.toString())
+                        .queryParam("checkOut", CHECK_OUT.toString())
+                        .when().get("/v2/holds")
+                        .then().statusCode(403);
     }
 }

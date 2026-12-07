@@ -44,14 +44,29 @@ public class HoldResource {
      */
     @GET
     public java.util.List<HoldView> listHolds(@QueryParam("checkIn") final LocalDate checkIn,
-                    @QueryParam("checkOut") final LocalDate checkOut) {
+                    @QueryParam("checkOut") final LocalDate checkOut,
+                    @QueryParam("apiClientId") final UUID apiClientId) {
         final var client = this.clientContext.require();
+        final var target = apiClientId != null ? requireAdmin(client, apiClientId) : client.id();
         final var from = checkIn != null ? checkIn : LocalDate.now();
         final var to = checkOut != null ? checkOut : from.plusDays(DEFAULT_WINDOW_DAYS);
         if (!to.isAfter(from)) {
             throw new BrokerException("invalid-period", 400, "checkOut must be after checkIn");
         }
-        return this.holdService.listByClient(client.id(), from, to);
+        return this.holdService.listByClient(target, from, to);
+    }
+
+    /**
+     * Consultar outra agência exige escopo {@code admin} — é o caminho da reconciliação
+     * do serviço de reservas. Um cliente comum só enxerga os próprios holds.
+     */
+    private static UUID requireAdmin(final br.com.cvc.broker.identity.AuthenticatedClient client,
+                    final UUID apiClientId) {
+        if (!client.scopes().contains("admin")) {
+            throw new BrokerException("forbidden", 403,
+                            "admin scope required to query another client");
+        }
+        return apiClientId;
     }
 
     /** Bloqueia allotment por noite por um TTL. Retorna holdId e expiracao. */
