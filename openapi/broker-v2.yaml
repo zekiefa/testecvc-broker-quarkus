@@ -131,6 +131,11 @@ paths:
           in: query
           required: false
           schema: { type: string, format: date }
+        - name: apiClientId
+          in: query
+          required: false
+          description: Requer escopo admin (reconciliação). Sem ele, retorna os holds do cliente autenticado.
+          schema: { type: string, format: uuid }
       responses:
         '200':
           description: Holds do cliente no período
@@ -144,6 +149,7 @@ paths:
                 items: { $ref: '#/components/schemas/V2HoldView' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
 
   /v2/holds/{holdId}/confirm:
