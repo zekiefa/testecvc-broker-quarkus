@@ -33,27 +33,28 @@ public class Hold extends PanacheEntityBase {
     public UUID id;
 
     /** Agrupa todas as noites de um mesmo hold (operacao atomica para o cliente). */
-    @Column(nullable = false)
+    @Column(name = "hold_id", nullable = false)
     public UUID holdId;
 
-    @Column(nullable = false)
+    @Column(name = "api_client_id", nullable = false)
     public UUID apiClientId;
 
-    @Column(nullable = false)
+    @Column(name = "room_type_id", nullable = false)
     public long roomTypeId;
 
-    @Column(nullable = false)
+    @Column(name = "rate_plan_id", nullable = false)
     public long ratePlanId;
 
-    @Column(nullable = false)
+    @Column(name = "stay_date", nullable = false)
     public java.time.LocalDate stayDate;
 
     @Column(nullable = false)
     public int allotment;
 
-    @Column(nullable = false)
+    @Column(name = "expires_at", nullable = false)
     public Instant expiresAt;
 
+    @Column(name = "confirmed_at")
     public Instant confirmedAt;
 
     @Enumerated(EnumType.STRING)

@@ -25,12 +25,17 @@ public class ApiKeyRegistry {
     }
 
     public Optional<Set<String>> findByKey(final String provided) {
+        return findClient(provided).map(AuthenticatedClient::scopes);
+    }
+
+    /** Resolve a chave para o cliente (id + escopos); vazio se ausente, inválida ou desabilitada. */
+    public Optional<AuthenticatedClient> findClient(final String provided) {
         if (provided == null || provided.isBlank()) {
             return Optional.empty();
         }
 
         return this.repository.enabledByKeyHash(hash(provided))
-                        .map(ApiClient::scopeSet);
+                        .map(client -> new AuthenticatedClient(client.id, client.scopeSet()));
     }
 
     static String hash(final String key) {
