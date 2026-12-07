@@ -22,6 +22,18 @@ public class HoldRepository implements PanacheRepository<Hold> {
                         .list();
     }
 
+    /** Holds confirmados do cliente no período (reservas firmes). */
+    public List<Hold> findConfirmedByClient(final UUID apiClientId,
+                    final java.time.LocalDate checkIn, final java.time.LocalDate checkOut) {
+        return find("apiClientId = ?1 and status = ?2 and stayDate >= ?3 and stayDate < ?4 order by holdId, stayDate",
+                        apiClientId, Hold.Status.CONFIRMED, checkIn, checkOut).list();
+    }
+
+    /** Todas as noites ativas de um hold (o confirm precisa confirmar o hold inteiro). */
+    public List<Hold> findActiveByHoldIdList(final UUID holdId) {
+        return find("holdId = ?1 and status = ?2", holdId, Hold.Status.ACTIVE).list();
+    }
+
     public Hold findActiveByHoldId(final UUID holdId) {
         return find("holdId = ?1 and status = ?2", holdId, Hold.Status.ACTIVE)
                         .firstResult();
