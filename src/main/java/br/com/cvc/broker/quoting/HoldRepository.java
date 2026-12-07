@@ -10,6 +10,13 @@ import io.quarkus.hibernate.orm.panache.PanacheRepository;
 @ApplicationScoped
 public class HoldRepository implements PanacheRepository<Hold> {
 
+    /** Holds do cliente no período [checkIn, checkOut), todos os status. */
+    public List<Hold> findByClient(final UUID apiClientId, final java.time.LocalDate checkIn,
+                    final java.time.LocalDate checkOut) {
+        return find("apiClientId = ?1 and stayDate >= ?2 and stayDate < ?3 order by stayDate",
+                        apiClientId, checkIn, checkOut).list();
+    }
+
     public List<Hold> findActiveByClient(final UUID apiClientId) {
         return find("apiClientId = ?1 and status = ?2", apiClientId, Hold.Status.ACTIVE)
                         .list();

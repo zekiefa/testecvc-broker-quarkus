@@ -11,6 +11,7 @@ import br.com.cvc.broker.api.dto.AvailabilityResponse;
 import br.com.cvc.broker.catalogue.AvailabilityRepository;
 import br.com.cvc.broker.exceptions.BrokerException;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.transaction.Transactional;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 /**
@@ -39,6 +40,7 @@ public class HoldService {
      *
      * @throws BrokerException se houver estoque insuficiente em qualquer noite
      */
+    @Transactional
     public HoldHoldResult createHold(final UUID apiClientId, final long roomTypeId,
                     final long ratePlanId, final LocalDate checkIn, final LocalDate checkOut,
                     final int allotmentPerNight) {
@@ -73,6 +75,7 @@ public class HoldService {
      *
      * @throws BrokerException se o hold nao existir, ja estiver confirmado ou expirado
      */
+    @Transactional
     public void confirmHold(final UUID holdId) {
         final var hold = this.holds.findActiveByHoldId(holdId);
         if (hold == null) {
@@ -86,7 +89,18 @@ public class HoldService {
         hold.confirmedAt = Instant.now();
     }
 
+    /** Holds do cliente no período, para consulta/reconciliação por agência. */
+    public java.util.List<br.com.cvc.broker.api.dto.HoldView> listByClient(final UUID apiClientId,
+                    final LocalDate checkIn, final LocalDate checkOut) {
+        return this.holds.findByClient(apiClientId, checkIn, checkOut).stream()
+                        .map(h -> new br.com.cvc.broker.api.dto.HoldView(h.holdId, h.roomTypeId,
+                                        h.ratePlanId, h.stayDate, h.allotment, h.expiresAt,
+                                        h.status.name(), h.confirmedAt))
+                        .toList();
+    }
+
     /** Marca holds vencidos como expirados (libera o estoque). */
+    @Transactional
     public void expireHolds() {
         final var expired = this.holds.findExpired();
         expired.forEach(hold -> hold.status = Hold.Status.EXPIRED);

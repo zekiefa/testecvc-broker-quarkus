@@ -117,6 +117,34 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+    get:
+      tags: [Buyer]
+      operationId: v2ListHolds
+      summary: Lista os holds da agência autenticada no período (somente leitura)
+      description: O cliente vem da API key; um cliente nunca consulta o outro.
+      parameters:
+        - name: checkIn
+          in: query
+          required: false
+          schema: { type: string, format: date }
+        - name: checkOut
+          in: query
+          required: false
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: Holds do cliente no período
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/V2HoldView' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
 
   /v2/holds/{holdId}/confirm:
     post:
@@ -455,6 +483,19 @@ components:
           type: integer
           minimum: 1
           description: Quantidade de allotment a bloquear por noite.
+
+    V2HoldView:
+      type: object
+      required: [holdId, roomTypeId, ratePlanId, stayDate, allotment, expiresAt, status]
+      properties:
+        holdId: { type: string, format: uuid }
+        roomTypeId: { type: integer, format: int64 }
+        ratePlanId: { type: integer, format: int64 }
+        stayDate: { type: string, format: date }
+        allotment: { type: integer }
+        expiresAt: { type: string, format: date-time }
+        status: { type: string, enum: [ACTIVE, EXPIRED, CONFIRMED] }
+        confirmedAt: { type: string, format: date-time, nullable: true }
 
     V2HoldResponse:
       type: object

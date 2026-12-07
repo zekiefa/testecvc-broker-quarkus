@@ -2,6 +2,7 @@ package br.com.cvc.broker.web;
 
 import java.util.Locale;
 
+import br.com.cvc.broker.identity.ApiClientContext;
 import br.com.cvc.broker.identity.ApiKeyRegistry;
 import br.com.cvc.broker.exceptions.ProblemDetail;
 import jakarta.annotation.Priority;
@@ -27,9 +28,11 @@ public class ApiKeyFilter implements ContainerRequestFilter {
     private static final String SCOPE_READ = "read";
 
     private final ApiKeyRegistry registry;
+    private final ApiClientContext clientContext;
 
-    public ApiKeyFilter(final ApiKeyRegistry registry) {
+    public ApiKeyFilter(final ApiKeyRegistry registry, final ApiClientContext clientContext) {
         this.registry = registry;
+        this.clientContext = clientContext;
     }
 
     @Override
@@ -45,16 +48,19 @@ public class ApiKeyFilter implements ContainerRequestFilter {
             return;
         }
 
-        final var scopes = this.registry.findByKey(provided);
-        if (scopes.isEmpty()) {
+        final var client = this.registry.findClient(provided);
+        if (client.isEmpty()) {
             request.abortWith(unauthorized());
             return;
         }
 
         final var requiredScope = requiresAdmin(path) ? SCOPE_ADMIN : SCOPE_READ;
-        if (!scopes.get().contains(requiredScope)) {
+        if (!client.get().scopes().contains(requiredScope)) {
             request.abortWith(forbidden(requiredScope));
+            return;
         }
+
+        this.clientContext.set(client.get());
     }
 
     /** JAX-RS entrega o caminho com barra inicial; comparar sempre sem ela. */
