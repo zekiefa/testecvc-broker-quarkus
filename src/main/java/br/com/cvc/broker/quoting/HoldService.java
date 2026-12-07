@@ -77,16 +77,20 @@ public class HoldService {
      */
     @Transactional
     public void confirmHold(final UUID holdId) {
-        final var hold = this.holds.findActiveByHoldId(holdId);
-        if (hold == null) {
+        final var holds = this.holds.findActiveByHoldIdList(holdId);
+        if (holds.isEmpty()) {
             throw new BrokerException("hold-not-found", 404, "Hold nao encontrado ou nao esta ativo");
         }
-        if (hold.expiresAt.isBefore(Instant.now())) {
-            hold.status = Hold.Status.EXPIRED;
+        final var now = Instant.now();
+        // O hold agrupa todas as noites: confirmar so a primeira deixaria as outras ativas.
+        if (holds.stream().anyMatch(h -> h.expiresAt.isBefore(now))) {
+            holds.forEach(h -> h.status = Hold.Status.EXPIRED);
             throw new BrokerException("hold-expired", 410, "Hold expirou");
         }
-        hold.status = Hold.Status.CONFIRMED;
-        hold.confirmedAt = Instant.now();
+        holds.forEach(h -> {
+            h.status = Hold.Status.CONFIRMED;
+            h.confirmedAt = now;
+        });
     }
 
     /** Holds do cliente no período, para consulta/reconciliação por agência. */
@@ -96,6 +100,27 @@ public class HoldService {
                         .map(h -> new br.com.cvc.broker.api.dto.HoldView(h.holdId, h.roomTypeId,
                                         h.ratePlanId, h.stayDate, h.allotment, h.expiresAt,
                                         h.status.name(), h.confirmedAt))
+                        .toList();
+    }
+
+    /** Reservas firmes do cliente: noites confirmadas agrupadas por hold. */
+    public java.util.List<br.com.cvc.broker.api.dto.BookingView> listBookings(final UUID apiClientId,
+                    final LocalDate checkIn, final LocalDate checkOut) {
+        final var confirmed = this.holds.findConfirmedByClient(apiClientId, checkIn, checkOut);
+        final var byHold = new java.util.LinkedHashMap<UUID, java.util.List<Hold>>();
+        for (final var hold : confirmed) {
+            byHold.computeIfAbsent(hold.holdId, k -> new java.util.ArrayList<>()).add(hold);
+        }
+        return byHold.entrySet().stream()
+                        .map(e -> {
+                            final var nights = e.getValue();
+                            final var first = nights.getFirst();
+                            final var last = nights.getLast();
+                            return new br.com.cvc.broker.api.dto.BookingView(first.holdId,
+                                            first.roomTypeId, first.ratePlanId, first.stayDate,
+                                            last.stayDate.plusDays(1), nights.size(), first.allotment,
+                                            first.confirmedAt);
+                        })
                         .toList();
     }
 

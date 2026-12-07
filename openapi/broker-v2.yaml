@@ -177,64 +177,32 @@ paths:
     get:
       tags: [Buyer]
       operationId: v2ListBookings
-      summary: Lista reservas da agência autenticada
+      summary: Lista as reservas firmes da agência autenticada (holds confirmados)
+      description: Agrupa as noites de um mesmo hold. O broker não guarda preço nem comissão - isso é do serviço de reservas.
       parameters:
         - $ref: '#/components/parameters/CheckIn'
         - $ref: '#/components/parameters/CheckOut'
-        - $ref: '#/components/parameters/Limit'
-        - $ref: '#/components/parameters/Offset'
-      responses:
-        '200':
-          description: Página de reservas da agência
-          headers:
-            X-Request-Id:
-              $ref: '#/components/headers/RequestId'
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items, page]
-                properties:
-                  items:
-                    type: array
-                    items: { $ref: '#/components/schemas/V2Booking' }
-                  page: { $ref: '#/components/schemas/Page' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-
-  /v2/invoices:
-    get:
-      tags: [Buyer]
-      operationId: v2ListInvoices
-      summary: Lista faturas da agência autenticada
-      parameters:
-        - name: month
+        - name: apiClientId
           in: query
           required: false
-          description: Mês da fatura no formato YYYY-MM. Sem filtro, lista todas.
-          schema: { type: string, pattern: '^[0-9]{4}-[0-9]{2}$' }
-        - $ref: '#/components/parameters/Limit'
-        - $ref: '#/components/parameters/Offset'
+          description: Requer escopo admin (reconciliação). Sem ele, retorna as reservas do cliente autenticado.
+          schema: { type: string, format: uuid }
       responses:
         '200':
-          description: Página de faturas da agência
+          description: Reservas firmes do cliente no período
           headers:
             X-Request-Id:
               $ref: '#/components/headers/RequestId'
           content:
             application/json:
               schema:
-                type: object
-                required: [items, page]
-                properties:
-                  items:
-                    type: array
-                    items: { $ref: '#/components/schemas/V2Invoice' }
-                  page: { $ref: '#/components/schemas/Page' }
+                type: array
+                items: { $ref: '#/components/schemas/V2BookingView' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+
 
 components:
   securitySchemes:
@@ -518,27 +486,18 @@ components:
         holdId: { type: string, format: uuid }
         status: { type: string, enum: [CONFIRMED] }
 
-    V2Booking:
+    V2BookingView:
       type: object
-      required: [id, hotelId, roomId, checkIn, checkOut, adults, children, status, currency, totalAmount, commissionAmount, commissionCurrency, createdAt]
+      required: [holdId, roomTypeId, ratePlanId, checkIn, checkOut, nights, allotmentPerNight]
       properties:
-        id: { type: string, format: uuid }
-        hotelId: { type: integer, format: int64 }
-        roomId: { type: integer, format: int64 }
+        holdId: { type: string, format: uuid }
+        roomTypeId: { type: integer, format: int64 }
+        ratePlanId: { type: integer, format: int64 }
         checkIn: { type: string, format: date }
         checkOut: { type: string, format: date }
-        adults: { type: integer }
-        children: { type: integer }
-        status: { type: string, enum: [CONFIRMED, CHECKED_IN, CHECKED_OUT, CANCELLED, NO_SHOW] }
-        currency: { type: string, pattern: '^[A-Z]{3}$' }
-        totalAmount:
-          type: number
-          description: Valor total pago pelo hóspede (tarifa líquida, sem markup).
-        commissionAmount:
-          type: number
-          description: Comissão devida pelo hotel/agência sobre o total líquido.
-        commissionCurrency: { type: string, pattern: '^[A-Z]{3}$' }
-        createdAt: { type: string, format: date-time }
+        nights: { type: integer }
+        allotmentPerNight: { type: integer }
+        confirmedAt: { type: string, format: date-time, nullable: true }
 
     V2Invoice:
       type: object
