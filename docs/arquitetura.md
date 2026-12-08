@@ -1,10 +1,10 @@
-# Arquitetura — Broker de Hotéis (v0.1)
+# Arquitetura — Broker de Hotéis (v1.0)
 
 | Campo | Valor |
 |---|---|
-| Versão | **v0.1** |
-| Data | 2026-11-03 |
-| Status | Proposta aprovada (escopo definido); nenhuma linha de código |
+| Versão | **v1.0 (as-built)** |
+| Data | 2026-12-08 |
+| Status | **Implementado e integrado.** Contratos v1 e v2 no ar; 61 testes |
 | Projeto | repositório próprio: `testecvc-broker-quarkus` |
 | Consumidor inicial | [testecvc-quarkus](https://github.com/zekiefa/testecvc-quarkus) (serviço de reservas), no papel de *buyer* |
 | Épico | `tcq-ptp` |
@@ -172,21 +172,21 @@ por isso ele é obrigatório e o serviço de reservas pode (deve) recusar dado v
 5. Faltou alguma noite → **409** `incomplete-rate-period` (nunca cotar período com buraco).
 6. Resposta com `breakdown`, `totalAmount`, `updatedAt`, `staleAfter`, `dataSource`.
 
-### 3.6 Caminho aditivo para alocador (v2, só com sinal)
+### 3.6 Alocador (v2) — implementado
 
-O contrato do v1 já deixa espaço: `availability` publica `allotment`, e o `quote` devolve frescor.
-Para virar alocador acrescenta-se — **sem quebrar** o que existe:
+O que era "caminho aditivo" virou o contrato v2, sem quebrar o v1 (ADR-005 do serviço):
 
 ```
-POST /v1/holds      → segura allotment por N minutos (idempotente por Idempotency-Key)
-POST /v1/bookings   → confirma o hold; expira sozinho se não confirmar
-DELETE /v1/holds/{id}
+POST /v2/holds                  → segura allotment por noite por um TTL
+POST /v2/holds/{holdId}/confirm → converte o hold inteiro em reserva firme
+GET  /v2/holds                  → holds do cliente (admin consulta outro api_client)
+GET  /v2/bookings               → reservas firmes (holds confirmados agrupados)
 ```
 
-É aí que o inventário muda de dono — e o [ADR-002](https://github.com/zekiefa/testecvc-quarkus/blob/main/docs/adr/ADR-002-fonte-da-verdade.md) do serviço
-de reservas precisa ser revisado, porque ele hoje afirma que o broker não tem estoque.
-
----
+O v1 continua publicando catálogo/tarifas/disponibilidade; o serviço de reservas usa os dois:
+v1 para cotar, v2 para alocar. O inventário agora tem dono no broker — o
+[ADR-002](https://github.com/zekiefa/testecvc-quarkus/blob/main/docs/adr/ADR-002-fonte-da-verdade.md)
+do serviço foi revisado para refletir isso.
 
 ## 4. Decisões (ADRs candidatos)
 
@@ -194,7 +194,7 @@ Estas decisões nascem aqui e viram ADRs numerados quando o código começar.
 
 | # | Decisão | Adotado | Alternativa descartada (e o custo dela) |
 |---|---|---|---|
-| B1 | **Feed, não alocador** no v1 | publica catálogo/tarifas/disponibilidade; quem vende é o comprador | **Alocador**: resolve reserva real, mas move o inventário, exige hold/expiração e invalida o ADR-002 — fazer depois, com sinal |
+| B1 | **Feed no v1, alocador no v2** (decisão exercida) | o v1 publica catálogo/tarifas/disponibilidade; o v2 (ADR-005) adiciona hold/confirm, o broker vira dono do estoque | **Alocador**: resolve reserva real, mas move o inventário, exige hold/expiração e invalida o ADR-002 — fazer depois, com sinal |
 | B2 | **REST/JSON + OpenAPI-first** | simples, estável, debugável | **GraphQL** (modelo da Travelgate): poderoso para agregação, mas exige governança de query e cache que não temos; **gRPC**: ótimo interno, ruim como API externa |
 | B3 | **Frescor explícito** (`updatedAt`/`staleAfter`) | o comprador decide com informação | **Cache silencioso**: engana o comprador e é exatamente o defeito que queremos evitar |
 | B4 | **API key + rate limit por cliente** | B2B simples, sem OAuth | **OAuth2 client credentials**: correto em escala, cerimônia desnecessária para 1 buyer; **mTLS**: forte, operacionalmente caro |
@@ -214,18 +214,34 @@ de publicados, mudam só por adição.
 | **MB1 — Catálogo e cotação** | `hotel`/`room_type`/`rate_plan`/`rate`, seed de Serra Negra (~10 hotéis), `POST /v1/quotes` | cotação de 3 noites fecha com a soma das diárias; noite faltando → 409 |
 | **MB2 — Ingestão e disponibilidade** | `PUT /admin/...`, `availability`, `staleAfter` real | publicar tarifa reflete na cotação; `staleAfter` avança com o TTL |
 | **MB3 — Integração com o serviço de reservas** | trocar a fixture do `BrokerCatalog` pelo broker real | serviço de reservas cota e reserva contra o broker; validação de preço (VAL-0001) refeita com comparável real |
-| **MB4 — Alocador (v2)** | `hold`/`bookings`/expiração | **sinal:** o comprador precisa reservar de verdade, não só cotar |
+| **MB4 — Alocador (v2)** | `hold`/`confirm`/`bookings` | ✅ implementado: só a primeira noite era confirmada — corrigido no #18 |
 
 ### 5.1 Não faremos até haver sinal
 
 | Item | Sinal que autoriza |
 |---|---|
-| Alocador / allotment real | o comprador precisa confirmar reserva no broker |
 | Agregador de fornecedores (fan-out, mapeamento) | existir o **segundo** fornecedor real |
 | Multi-moeda | houver venda fora do BRL |
 | Precificação dinâmica | existir regra comercial que mude preço por demanda |
 | Multi-tenant / B2B ≠ B2C | existir o segundo buyer com portfólio distinto |
 | Integração com PMS | houver hotel disposto a conectar |
+
+---
+
+## 5.2 As-built (verificado na `main`)
+
+| Capacidade | Estado | Onde |
+|---|---|---|
+| Contrato-first v1 e v2 | ✅ `/q/openapi` serve YAML estático em `openapi/`, scan desabilitado | [broker-v1.yaml](../openapi/broker-v1.yaml) · [broker-v2.yaml](../openapi/broker-v2.yaml) |
+| API key por buyer + escopos `read`/`admin` | ✅ hash SHA-256, 401 genérico | [ApiKeyFilter.java](../src/main/java/br/com/cvc/broker/web/ApiKeyFilter.java) |
+| Catálogo e cotação | ✅ `/v1/hotels`, `/v1/search`, `/v1/quotes` | [HotelResource.java](../src/main/java/br/com/cvc/broker/api/HotelResource.java) · [QuoteResource.java](../src/main/java/br/com/cvc/broker/api/QuoteResource.java) |
+| Ingestão admin + disponibilidade publicada | ✅ `/admin/*`, `/v1/availability`, `staleAfter` | [AdminResource.java](../src/main/java/br/com/cvc/broker/api/AdminResource.java) |
+| Alocador | ✅ `/v2/holds`, `confirm`, `/v2/bookings` | [HoldResource.java](../src/main/java/br/com/cvc/broker/api/HoldResource.java) · [BookingResource.java](../src/main/java/br/com/cvc/broker/api/BookingResource.java) |
+| Frescor no consumo + `dataSource` | ✅ | [AvailabilityResource.java](../src/main/java/br/com/cvc/broker/api/AvailabilityResource.java) |
+| Erros RFC 7807 + `traceId` | ✅ | [ProblemDetails.java](../src/main/java/br/com/cvc/broker/exceptions/) |
+| CI | ✅ build, Sonar, CodeQL, Dependabot | [.github/workflows/ci.yml](../.github/workflows/ci.yml) |
+
+**Suíte:** 61 testes em 10 classes; `jacoco:check` (0.80) no `mvn verify`.
 
 ---
 
