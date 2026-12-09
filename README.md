@@ -13,6 +13,40 @@ Repositório irmão: [testecvc-quarkus](https://github.com/zekiefa/testecvc-quar
 | Contrato | [`openapi/broker-v1.yaml`](openapi/broker-v1.yaml) |
 | Arquitetura | [`docs/arquitetura.md`](docs/arquitetura.md) |
 
+## Como rodar
+
+Pré-requisitos: **Java 25**, **Docker** (Postgres), Maven 3.10.
+
+```shell
+# 1. Postgres (produção local — Dev Services também funciona em dev/test)
+docker run -d --name pg-broker \
+  -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=broker \
+  -p 5433:5432 postgres:16-alpine
+
+# 2. Build do jar
+mvn clean package -DskipTests
+
+# 3. Subir na 8081
+QUARKUS_DATASOURCE_JDBC_URL=jdbc:postgresql://localhost:5433/broker \
+QUARKUS_DATASOURCE_USERNAME=postgres \
+QUARKUS_DATASOURCE_PASSWORD=postgres \
+java -jar target/quarkus-app/quarkus-run.jar
+```
+
+Em desenvolvimento, `mvn quarkus:dev` sobe o Postgres via Dev Services (Docker) sem configurar nada.
+
+**Health:** `curl localhost:8081/q/health` → `200`  
+**Contrato:** `curl localhost:8081/q/openapi`  
+**API keys de dev:** `read-key-dev` (leitura) e `admin-key-dev` (`read,admin`)
+
+### Variáveis de ambiente
+
+| Variável | Padrão | Uso |
+|---|---|---|
+| `QUARKUS_DATASOURCE_JDBC_URL` | Dev Services | Postgres |
+| `QUARKUS_DATASOURCE_USERNAME` / `_PASSWORD` | `postgres` | credenciais |
+| `QUARKUS_HTTP_PORT` | `8081` | porta |
+
 ## Por que este projeto existe
 
 O serviço de reservas dependia de um broker que era apenas uma fixture com uma cidade fictícia.
