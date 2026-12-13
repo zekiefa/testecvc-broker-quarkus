@@ -93,3 +93,20 @@ openapi/broker-v2.yaml   contrato de alocação
 
 `tipo: frase no imperativo` (ex.: `feat: publicar disponibilidade com staleAfter`).
 Corpo explica o **porquê** e o efeito observável.
+
+## Skills deste repositório
+
+O conhecimento de fluxo vive em skills, não neste arquivo:
+
+| Skill | quando carregar |
+|---|---|
+| `.agents/skills/issue-tracker` | antes de decidir se algo vira tarefa, quem pode fechar e como encerrar a sessão |
+| `.agents/skills/beads-task-system` | para os comandos do `bd` (`prime`, `ready`, `create`, `claim`, `close`, dependências) |
+
+Regra prática: **política** → `issue-tracker`; **comando** → `beads-task-system`.
+Este `AGENTS.md` cobre o que é do projeto (build, testes, convenções de código).
+
+> Mudança de **contrato** (v1 catálogo, v2 alocação) ou de **estoque** (hold/confirm) exige
+> tarefa própria mesmo que pareça pequena: quebra consumidores ou pode gerar overbooking
+> silencioso. A skill `issue-tracker` detalha.
+
