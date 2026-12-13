@@ -3,73 +3,73 @@ name: issue-tracker
 description: Use when deciding whether a piece of work should be tracked, who may close or reopen it, and how a session ends in this repository. Covers the task-tracking policy (what counts as done, git/sync authority) for the broker repo. For the commands themselves, use the beads-task-system skill.
 ---
 
-# Issue Tracker — política deste repositório
+# Issue Tracker — this repository's policy
 
-Esta skill diz **quando** e **com que autoridade** usar o rastreador de tarefas. Os
-**comandos** (`bd ready`, `bd create`, `bd claim`, `bd close`) ficam na skill
-**`beads-task-system`** — consulte-a para executar.
+This skill covers **when** and **with what authority** to use the task tracker. The **commands**
+(`bd ready`, `bd create`, `bd claim`, `bd close`) live in the **`beads-task-system`** skill —
+consult it to execute.
 
-Este repositório usa **Beads** (`bd`) como fonte durável do trabalho. Listas locais, arquivos
-de rascunho e memórias pessoais são úteis durante a sessão, mas **não** substituem o tracker.
+This repository uses **Beads** (`bd`) as the durable source of truth for work. Local lists,
+scratch files and personal memories are useful during a session but **do not** replace the tracker.
 
-## Quando registrar uma tarefa
+## When to record a task
 
-Registre no tracker quando:
+Record it in the tracker when:
 
-- a entrega vai atravessar mais de uma sessão ou mais de um agente;
-- existe dependência/ordem entre itens (B só começa quando A fecha);
-- o trabalho precisa sobreviver a um handoff;
-- é um bug ou lacuna descoberta durante outra tarefa (ex.: um consumidor do broker que quebra
-  com uma mudança de contrato).
+- the delivery spans more than one session or more than one agent;
+- there is a dependency/order between items (B only starts when A closes);
+- the work must survive a handoff;
+- it is a bug or gap found while doing something else (e.g. a broker consumer that breaks on a
+  contract change).
 
-**Não** registre: correção de uma linha que você já está fazendo, ajuste de formatação,
-ou qualquer coisa concluída dentro da própria tarefa corrente.
+**Do not** record: a one-line fix you are already making, formatting changes, or anything
+completed within the current task itself.
 
-## Regras de estado
+## State rules
 
-- **Uma tarefa, um dono.** Claim antes de começar; solte se abandonar.
-- **Fechar exige conclusão real**, não "fiz o código": a entrega precisa estar validada e
-  mergeada (pipeline verde). Enquanto houver check pendente ou vermelho, a tarefa continua aberta.
-- **Bloqueio não é dificuldade.** Marcar como bloqueada só quando uma condição externa impede o
-  avanço (credencial ausente, dependência externa parada) e isso já se repetiu entre sessões.
-- **Descrição é contrato.** Título curto e imperativo; descrição com o critério de aceite e o
-  contexto de decisão (link para ADR/PRD quando existir). Quem pega a tarefa depois não deve
-  precisar perguntar o que era.
-- **Comentário em vez de reescrita.** Ao descobrir algo durante o trabalho, adicione um
-  comentário (ex.: referência ao contrato ou ao PR); não reescreva o histórico.
+- **One task, one owner.** Claim before starting; release it if you walk away.
+- **Closing requires real completion**, not "I wrote the code": the delivery must be validated and
+  merged (green pipeline). While any check is pending or red, the task stays open.
+- **Blocked is not difficulty.** Mark it blocked only when an external condition prevents progress
+  (missing credential, stalled external dependency) and it has already repeated across sessions.
+- **The description is a contract.** Short, imperative title; description with the acceptance
+  criterion and the decision context (link to the ADR/PRD when one exists). Whoever picks the task
+  up later must not have to ask what it meant.
+- **Comment instead of rewriting.** When you discover something mid-work, add a comment (e.g. a
+  reference to the contract or the PR); do not rewrite the history.
 
-## Cuidado específico deste repo: contrato e estoque
+## Repo-specific care: contract and inventory
 
-Duas classes de mudança exigem tarefa própria mesmo que pareçam pequenas:
+Two classes of change require their own task even when they look small:
 
-- **Contrato público** (v1 catálogo, v2 alocação): mudar campo, status ou semântica **quebra
-  consumidores**. Registre, descreva o impacto no serviço de reservas e atualize o YAML em
+- **Public contract** (v1 catalog, v2 allocation): changing a field, status or semantic **breaks
+  consumers**. Record it, describe the impact on the reservations service, and update the YAML in
   `openapi/`.
-- **Estoque/alocação** (hold, confirm, expiração): uma mudança de comportamento aqui pode
-  gerar overbooking silencioso. Registre com o cenário de teste que reproduz.
+- **Inventory/allocation** (hold, confirm, expiry): a behavior change here can cause silent
+  overbooking. Record it together with the test scenario that reproduces it.
 
-## Autoridade sobre git e sincronização
+## Git and sync authority
 
-| Ação | Padrão |
+| Action | Default |
 |---|---|
-| Commit, push, merge | **só com pedido explícito** do usuário na sessão |
-| Sync do tracker (`bd dolt push/pull`) | **só com pedido explícito** |
-| Fechar/abrir tarefa | permitido durante o trabalho, seguindo as regras acima |
-| Criar tarefa para trabalho futuro | permitido, e recomendado no fim da sessão |
+| Commit, push, merge | **only with an explicit request** from the user in the session |
+| Tracker sync (`bd dolt push/pull`) | **only with an explicit request** |
+| Close/open a task | allowed during the work, following the rules above |
+| Create a task for future work | allowed, and recommended at session end |
 
-Instrução explícita do usuário na conversa sempre prevalece sobre esta tabela — inclusive para
-proibir o que aqui aparece permitido.
+An explicit instruction from the user in the conversation always overrides this table — including
+forbidding what appears here as allowed.
 
-## Encerramento de sessão
+## Session close
 
-1. **Registre o que sobrou** como tarefa (nada de TODO em markdown ou em memória).
-2. **Rode os gates de qualidade** se houve mudança de código: `mvn verify` (cobertura) e, se
-   tocou preço/estoque, a mutação (`-Pmutation`). Não declare pronto com teste vermelho.
-3. **Atualize os estados**: feche o que terminou de fato, mantenha aberto o que está em voo.
-4. **Reporte** arquivos alterados, validação executada, estado das tarefas e o próximo comando
-   sugerido — sem executar git/sync por conta própria.
+1. **Record what is left** as a task (no markdown TODO or memory file).
+2. **Run the quality gates** if code changed: `mvn verify` (coverage) and, if you touched pricing
+   or inventory, mutation testing (`-Pmutation`). Never call it ready with a red test.
+3. **Update the states**: close what actually finished, keep in-flight work open.
+4. **Report** changed files, validation performed, task state and the suggested next command —
+   without running git/sync on your own.
 
-## Fora do escopo desta skill
+## Out of scope for this skill
 
-- Sintaxe de comandos, `bd prime`, workflows de status e dependências → **`beads-task-system`**.
-- Como buildar, testar e as convenções de código → **`AGENTS.md`**.
+- Command syntax, `bd prime`, status/dependency workflows → **`beads-task-system`**.
+- How to build, test and the code conventions → **`AGENTS.md`**.

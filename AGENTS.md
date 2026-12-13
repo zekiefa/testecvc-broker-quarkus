@@ -1,45 +1,45 @@
-# AGENTS.md — Broker de Hotéis (testecvc-broker-quarkus)
+# AGENTS.md — Hotel Broker (testecvc-broker-quarkus)
 
-## O que é este projeto
+## What this project is
 
-API REST **B2B** que publica catálogo, tarifas e disponibilidade de hotéis — e, desde o
-ADR-005, é **alocador**: possui o estoque e aceita `hold`/`confirm`. É o fornecedor do
-serviço de reservas (`testecvc-quarkus`, na 8080).
+A **B2B** REST API that publishes hotel catalog, rates and availability — and, since ADR-005, is
+the **allocator**: it owns the inventory and accepts `hold`/`confirm`. It is the supplier for the
+reservations service (`testecvc-quarkus`, on port 8080).
 
-Dois contratos:
+Two contracts:
 
-| Contrato | Uso | Endpoints |
+| Contract | Purpose | Endpoints |
 |---|---|---|
-| **v1** | catálogo e cotação | `/v1/search`, `/v1/hotels`, `/v1/quotes`, `/v1/availability` |
-| **v2** | alocação | `/v2/holds`, `/v2/holds/{id}/confirm`, `/v2/bookings` |
+| **v1** | catalog and quoting | `/v1/search`, `/v1/hotels`, `/v1/quotes`, `/v1/availability` |
+| **v2** | allocation | `/v2/holds`, `/v2/holds/{id}/confirm`, `/v2/bookings` |
 
 ## Stack
 
 Java 25 · Quarkus 4.0.1 · Maven 3.10 · PostgreSQL 16 · Flyway · Panache.
 
-## Comandos
+## Commands
 
 ```bash
-# Build (sem testes)
+# Build (no tests)
 mvn clean package -DskipTests
 
-# Testes + cobertura
+# Tests + coverage
 mvn verify
 
-# Mutação (PIT) — lento, use ao mexer em lógica de preço/estoque
+# Mutation (PIT) — slow, use when touching pricing/inventory logic
 mvn -Pmutation -Djacoco.skip=true test-compile pitest:mutationCoverage
 
-# Só um teste
-mvn test -Dtest=NomeDaClasse
+# Single test
+mvn test -Dtest=ClassName
 ```
 
-> **Portas livres antes do `mvn verify`.** Os testes sobem WireMock em porta fixa; com o
-> broker rodando em background o build falha com `Failed to bind`.
+> **Free the ports before `mvn verify`.** The tests start WireMock on a fixed port; with the
+> broker running in the background the build fails with `Failed to bind`.
 
-Se o JDK não for o 25 do ambiente, prefixe com
+If the JDK is not the environment's 25, prefix with
 `JAVA_HOME=/mnt/e/developer/workspace/github/testecvc-quarkus/.tools/jdk25 PATH=$JAVA_HOME/bin:$PATH`.
 
-## Rodar (fora do `quarkus:dev`)
+## Running (outside `quarkus:dev`)
 
 ```bash
 docker run -d --name pg-broker -e POSTGRES_PASSWORD=postgres \
@@ -50,63 +50,64 @@ QUARKUS_DATASOURCE_USERNAME=postgres QUARKUS_DATASOURCE_PASSWORD=postgres \
 java -jar target/quarkus-app/quarkus-run.jar
 ```
 
-Em dev, `mvn quarkus:dev` sobe o Postgres via Dev Services. Health em `/q/health`,
-contrato em `/q/openapi`.
+In dev, `mvn quarkus:dev` starts Postgres via Dev Services. Health at `/q/health`,
+contract at `/q/openapi`.
 
-**API keys de dev** (seed): `read-key-dev` (escopo `read`) e `admin-key-dev` (`read,admin`).
+**Dev API keys** (seed): `read-key-dev` (`read` scope) and `admin-key-dev` (`read,admin`).
 
-## Convenções
+## Conventions
 
-- **Contrato-first:** os YAMLs em `openapi/` são a fonte da verdade; o scan está desabilitado.
-  Ao mudar endpoint, atualize o YAML correspondente.
-- **Frescor explícito:** toda tarifa/disponibilidade publica `updatedAt`/`staleAfter`. Nunca
-  devolver dado velho sem dizer que está velho — é o defeito que o broker existe para evitar.
-- **`dataSource` propagado:** o comprador precisa saber a origem do dado (`SEED`, `ADMIN`, …).
-- **API key + escopo por buyer:** filtro no `ApiKeyFilter`; o cliente vem do contexto, nunca de
-  query param. Escopo `admin` para ingestão e consulta cruzada; `read` para catálogo.
-- **Erros `application/problem+json`** (RFC 7807) com `traceId`.
-- **Estoque é real:** `hold` consome allotment por noite; `confirm` converte tudo em reserva
-  firme; hold não confirmado expira sozinho (TTL). Cuidado com testes que confirmam sem limpar.
-- **Sem `@Valid` em container** (`List<T>`) — o Hibernate Validator 8 deprecou; aplique no tipo.
+- **Contract-first:** the YAMLs in `openapi/` are the source of truth; scanning is disabled.
+  When you change an endpoint, update the matching YAML.
+- **Explicit freshness:** every rate/availability publishes `updatedAt`/`staleAfter`. Never return
+  stale data without saying it is stale — that is the defect this broker exists to prevent.
+- **Propagated `dataSource`:** the buyer must know where the data came from (`SEED`, `ADMIN`, …).
+- **API key + scope per buyer:** enforced in `ApiKeyFilter`; the client comes from the context,
+  never from a query param. `admin` scope for ingestion and cross-client queries; `read` for catalog.
+- **Errors are `application/problem+json`** (RFC 7807) with `traceId`.
+- **Inventory is real:** `hold` consumes allotment per night; `confirm` turns all of it into a firm
+  booking; an unconfirmed hold expires on its own (TTL). Be careful with tests that confirm without cleaning up.
+- **No `@Valid` on containers** (`List<T>`) — Hibernate Validator 8 deprecated it; apply it to the type.
 
-## Estrutura
+## Structure
 
 ```
 src/main/java/br/com/cvc/broker/
-  api/        recursos REST (Hotel, Quote, Availability, Admin, Hold, Booking)
-  catalogue/  hotéis, quartos, planos, tarifas por data
-  quoting/    cotação e preço
-  search/     busca
-  identity/   API keys e escopos
-  web/        filtros (API key, traceId)
-openapi/broker-v1.yaml   contrato de catálogo
-openapi/broker-v2.yaml   contrato de alocação
+  api/        REST resources (Hotel, Quote, Availability, Admin, Hold, Booking)
+  catalogue/  hotels, rooms, plans, rates per date
+  quoting/    quoting and pricing
+  search/     search
+  identity/   API keys and scopes
+  web/        filters (API key, traceId)
+openapi/broker-v1.yaml   catalog contract
+openapi/broker-v2.yaml   allocation contract
 ```
 
-## Qualidade
+## Quality
 
-- `jacoco:check` no `mvn verify` (0.80). PR só é "pronto" com todos os checks verdes.
-- Ao mexer em preço, estoque ou hold, rode a mutação (`-Pmutation`): o gate é 80% de mutantes mortos.
-- Migrações Flyway são imutáveis depois de aplicadas — crie uma nova versão.
+- `jacoco:check` runs in `mvn verify` (0.80). A PR is only "ready" with all checks green.
+- When touching price, inventory or hold, run mutation testing (`-Pmutation`): the gate is 80% killed mutants.
+- Flyway migrations are immutable once applied — create a new version.
 
-## Convenções de commit
+## Commit conventions
 
-`tipo: frase no imperativo` (ex.: `feat: publicar disponibilidade com staleAfter`).
-Corpo explica o **porquê** e o efeito observável.
+`type: imperative sentence` (e.g. `feat: publish availability with staleAfter`).
+The body explains the **why** and the observable effect.
 
-## Skills deste repositório
+---
 
-O conhecimento de fluxo vive em skills, não neste arquivo:
+## Skills in this repository
 
-| Skill | quando carregar |
+Process knowledge lives in skills, not in this file:
+
+| Skill | When to load |
 |---|---|
-| `.agents/skills/issue-tracker` | antes de decidir se algo vira tarefa, quem pode fechar e como encerrar a sessão |
-| `.agents/skills/beads-task-system` | para os comandos do `bd` (`prime`, `ready`, `create`, `claim`, `close`, dependências) |
+| `.agents/skills/issue-tracker` | before deciding whether something becomes a task, who may close it, and how a session ends |
+| `.agents/skills/beads-task-system` | for the `bd` commands (`prime`, `ready`, `create`, `claim`, `close`, dependencies) |
 
-Regra prática: **política** → `issue-tracker`; **comando** → `beads-task-system`.
-Este `AGENTS.md` cobre o que é do projeto (build, testes, convenções de código).
+Rule of thumb: **policy** → `issue-tracker`; **command** → `beads-task-system`.
+This `AGENTS.md` covers what belongs to the project (build, tests, code conventions).
 
-> Mudança de **contrato** (v1 catálogo, v2 alocação) ou de **estoque** (hold/confirm) exige
-> tarefa própria mesmo que pareça pequena: quebra consumidores ou pode gerar overbooking
-> silencioso. A skill `issue-tracker` detalha.
-
+> A change to the **contract** (v1 catalog, v2 allocation) or to **inventory** (hold/confirm)
+> requires its own task even when it looks small: it breaks consumers or can cause silent
+> overbooking. The `issue-tracker` skill covers this.
