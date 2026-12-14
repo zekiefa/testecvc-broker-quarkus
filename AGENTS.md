@@ -89,10 +89,17 @@ openapi/broker-v2.yaml   allocation contract
 - When touching price, inventory or hold, run mutation testing (`-Pmutation`): the gate is 80% killed mutants.
 - Flyway migrations are immutable once applied — create a new version.
 
-## Commit conventions
+## General Rules
+
+### Commit conventions
 
 `type: imperative sentence` (e.g. `feat: publish availability with staleAfter`).
 The body explains the **why** and the observable effect.
+
+### Context7 MCP
+
+Always use Context7 MCP when I need library/API documentation, code generation, setup or
+configuration steps without me having to explicitly ask.
 
 ---
 
