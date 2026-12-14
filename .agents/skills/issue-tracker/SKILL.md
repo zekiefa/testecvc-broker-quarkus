@@ -1,6 +1,6 @@
 ---
 name: issue-tracker
-description: Use when deciding whether a piece of work should be tracked, who may close or reopen it, and how a session ends in this repository. Covers the task-tracking policy (what counts as done, git/sync authority) for the broker repo. For the commands themselves, use the beads-task-system skill.
+description: Use when deciding whether a piece of work should be tracked, who may close or reopen it, and how a session ends in this repository. Covers the task-tracking policy (what counts as done, git/sync authority) for the broker repo. For the commands themselves, use the beads-task-system skill. Do NOT use for creating skills, reviewing application code, or explaining a TrustScore.
 ---
 
 # Issue Tracker — this repository's policy
